@@ -43,6 +43,7 @@ import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { showToast } from "@/components/ui/Toast";
 import { calls as pbxCalls, users as pbxUsers, queues as pbxQueues, dids as pbxDids, clickToCall, effectiveCallStatus, type PbxUser, type PbxQueue, type PbxDid, type LiveCall, type ActiveCall, type CallHistoryItem, type CallJourney, type CallContactsMap } from "@/lib/pbx/client";
+import { MarkLeadFromCall } from "@/components/calls/MarkLeadFromCall";
 import { buildResolver, parseQueueTo, type ContactResolver, type ResolvedContact } from "@/lib/calls/contactResolver";
 import {
   AudioPlayerButton,
@@ -92,14 +93,21 @@ export default function CallsPage() {
   const [journey, setJourney] = useState<CallJourney | null>(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
   // Phone-book-style resolver: maps raw extensions/numbers/queue
-  // numbers to friendly names. Loaded once on mount; rebuilt only
+  // numbers to friendly names. Loaded once per organization; rebuilt only
   // when the contacts map itself changes. useMemo guarantees the
   // resolver is stable across re-renders so child rows don't churn.
-  const [contactsMap, setContactsMap] = useState<CallContactsMap | null>(null);
+  const [directory, setDirectory] = useState<{ orgId: string; map: CallContactsMap } | null>(null);
+  const contactsMap = directory?.orgId === orgId ? directory.map : null;
   const resolver: ContactResolver = useMemo(() => buildResolver(contactsMap), [contactsMap]);
   useEffect(() => {
-    pbxCalls.contactsMap().then(setContactsMap).catch(() => setContactsMap(null));
-  }, []);
+    let active = true;
+    pbxCalls.contactsMap().then((map) => {
+      if (active) setDirectory({ orgId, map });
+    }).catch(() => {
+      if (active) setDirectory(null);
+    });
+    return () => { active = false; };
+  }, [orgId]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [directionFilter, setDirectionFilter] = useState<string>("");
@@ -969,6 +977,8 @@ export default function CallsPage() {
                               );
                             })()}
                           </div>
+
+                          {contactsMap && <MarkLeadFromCall log={log} resolver={resolver} />}
 
                           {journeyLoading ? (
                             <p className="text-sm text-muted-foreground">Loading call journey…</p>
