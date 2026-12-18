@@ -15,7 +15,10 @@ const resolver = buildResolver({
     failover_phone_number: "9876543211", ring_target: "ext", routing_type: "sip", status: "active",
   }],
   queues: [{ id: "2", name: "Sales", number: "5002", strategy: "ringall", status: "active" }],
-  dids: [{ id: "3", number: "8065978012", description: "Main", routing_type: "queue" }],
+  dids: [
+    { id: "3", number: "8065978012", description: "Main", routing_type: "queue" },
+    { id: "4", number: "5550100", description: "Short", routing_type: "queue" },
+  ],
 });
 const inbound = { direction: "inbound", from_number: "+916382136190", to_number: "Queue 5002 [1009]" };
 const outbound = { direction: "outbound", from_number: "1009", to_number: "+1 (415) 555-0101" };
@@ -70,9 +73,18 @@ describe("MarkLeadFromCall", () => {
     { ...inbound, from_number: "9876543211" },
     { ...inbound, from_number: "anonymous" },
     { ...inbound, from_number: "" },
+    { ...inbound, from_number: "5550100" },
+    { ...outbound, to_number: "5550100" },
   ])("hides the action for $direction $from_number to $to_number", (log) => {
     render(<MarkLeadFromCall log={log} resolver={resolver} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("keeps the action for a nonregistered seven-digit external number", () => {
+    const phone = "5550199";
+    const input = openDialog({ ...inbound, from_number: phone });
+    expect(screen.getByText(phone)).toBeInTheDocument();
+    expect(input).toBeInTheDocument();
   });
 
   it("hides the action for agents", () => {
