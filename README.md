@@ -53,6 +53,39 @@ Then:
 2. Create an organisation → enter it
 3. Explore: Users, CRM, Calls, Phone Numbers, Queues
 
+## Development commands
+
+Install Make to use these optional shortcuts from the repository root. Run `make` or `make help` to list them without starting Docker.
+
+| Command | Description |
+|---|---|
+| `make setup` | Run the interactive `setup.sh` script. |
+| `make dev` | Start the stack in the foreground. |
+| `make up` | Start the stack in the background. |
+| `make down` | Stop and remove containers, keeping named volumes. |
+| `make logs` | Follow all service logs. |
+| `make logs-api`, `make logs-asterisk` | Follow the same combined output. Asterisk and the Node.js API share the `api` container. |
+| `make logs-editor` | Follow editor logs. |
+| `make restart SERVICE=api` | Restart one service. Replace `api` with the desired Compose service name. |
+| `make shell-api` | Open Bash in the `api` container. |
+| `make db` | Connect to the configured MariaDB database as its configured user. Enter the password when prompted. |
+| `make clean` | Remove the stack and its volumes after confirmation. |
+
+**Warning: Typing `yes` at the `make clean` prompt permanently deletes Compose volumes, including databases and call recordings.** Use `make down` to keep your data.
+
+To test the default command and the required `SERVICE` argument without starting Docker, run this from the repository root:
+
+```sh
+(
+  set -e
+  help=$(make help)
+  test "$(make)" = "$help"
+  printf '%s\n' "$help" | grep -q 'logs-asterisk'
+  if output=$(make restart SERVICE= 2>&1); then exit 1; fi
+  printf '%s\n' "$output" | grep -F 'Usage: make restart SERVICE=api'
+)
+```
+
 ## Auth modes
 
 Two ways to authenticate the editor + API, controlled by `USE_FIREBASE` in `.env`:
