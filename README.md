@@ -13,6 +13,7 @@
 [![GitHub PRs](https://img.shields.io/github/issues-pr/astradial/astradial)](https://github.com/astradial/astradial/pulls)
 [![Contributors](https://img.shields.io/github/contributors/astradial/astradial)](https://github.com/astradial/astradial/graphs/contributors)
 [![Last commit](https://img.shields.io/github/last-commit/astradial/astradial)](https://github.com/astradial/astradial/commits/main)
+[![security-lint](https://github.com/astradial/astradial/actions/workflows/security-lint.yml/badge.svg)](https://github.com/astradial/astradial/actions/workflows/security-lint.yml)
 
 Everything your business needs to talk to customers — phone numbers, call queues, CRM, AI bots. One app, open source.
 
