@@ -130,6 +130,10 @@ Call your assigned number from any phone — it rings in your local setup.
 
 [docs.astradial.com](https://docs.astradial.com)
 
+## Troubleshooting
+
+[Troubleshoot SIP registration and audio](docs/troubleshooting.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
