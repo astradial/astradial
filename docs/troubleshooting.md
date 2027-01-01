@@ -6,7 +6,15 @@ Check that the registrar address in Zoiper is reachable from the device running 
 
 ## Registration succeeds, but audio is silent or one-way
 
-Check the media address Asterisk advertises in the call’s SDP and verify that the client can reach it. Confirm that Asterisk’s configured RTP range matches the UDP ports published by Compose (10000–10100). Check that firewalls and NAT rules along the media path pass that range in both directions. Place a test call, speak at each end in turn, and confirm the other end can hear you.
+Check the media address Asterisk advertises in the call’s SDP and verify that the client can reach it.
+
+That address comes from `SIP_HOST` in `.env`. On an install without a domain, `setup.sh` fills it with the first address of the host, which can be a private or wrong one. If the client cannot reach it, set `SIP_HOST` to an address it can reach: the host’s LAN address for a phone on the same network, or the public IP address or DNS name for a remote one. Then recreate the container:
+
+```bash
+docker compose up -d api
+```
+
+Confirm that Asterisk’s configured RTP range matches the UDP ports published by Compose (10000–10100). Check that firewalls and NAT rules along the media path pass that range in both directions. Place a test call, speak at each end in turn, and confirm the other end can hear you.
 
 ## The dashboard shows “Unavailable”
 
