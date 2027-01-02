@@ -1,9 +1,11 @@
-import { handleUnauthorized, getJwtExpiryMs } from "@/lib/auth/authStore";
+import { handleUnauthorized, getJwtExpiryMs, getJwtOrgId } from "@/lib/auth/authStore";
 
 const BASE = "/api/pbx";
 
 let _orgToken = "";
 let _apiKey = "";
+
+export const ORG_TOKEN_CHANGED_EVENT = "astradial:org-token-changed";
 
 export function setOrgToken(token: string) {
   _orgToken = token;
@@ -14,6 +16,7 @@ export function setOrgToken(token: string) {
     const exp = getJwtExpiryMs(token);
     if (exp) localStorage.setItem("pbx_org_token_exp", String(exp));
     else localStorage.removeItem("pbx_org_token_exp");
+    window.dispatchEvent(new Event(ORG_TOKEN_CHANGED_EVENT));
   }
 }
 
@@ -21,6 +24,17 @@ export function getOrgToken(): string {
   if (_orgToken) return _orgToken;
   if (typeof window !== "undefined") _orgToken = localStorage.getItem("pbx_org_token") || "";
   return _orgToken;
+}
+
+/** Organization the current PBX session token was issued for, or null. */
+export function getOrgTokenOrgId(): string | null {
+  return getJwtOrgId(getOrgToken());
+}
+
+/** Subscribe to setOrgToken calls in this tab. */
+export function subscribeOrgToken(onChange: () => void): () => void {
+  window.addEventListener(ORG_TOKEN_CHANGED_EVENT, onChange);
+  return () => window.removeEventListener(ORG_TOKEN_CHANGED_EVENT, onChange);
 }
 
 export function setApiKey(key: string) {

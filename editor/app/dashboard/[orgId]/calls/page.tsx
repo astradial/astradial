@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { format } from "date-fns";
 import { Phone, PhoneOff, Pause, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Play, Download, X, RefreshCw, BookOpen, Plus, Trash2, Ear, Mic, UserPlus, MoreHorizontal } from "lucide-react";
 
@@ -42,7 +42,8 @@ import {
 import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { showToast } from "@/components/ui/Toast";
-import { calls as pbxCalls, users as pbxUsers, queues as pbxQueues, dids as pbxDids, clickToCall, effectiveCallStatus, type PbxUser, type PbxQueue, type PbxDid, type LiveCall, type ActiveCall, type CallHistoryItem, type CallJourney, type CallContactsMap } from "@/lib/pbx/client";
+import { calls as pbxCalls, users as pbxUsers, queues as pbxQueues, dids as pbxDids, clickToCall, effectiveCallStatus, getOrgTokenOrgId, subscribeOrgToken, type PbxUser, type PbxQueue, type PbxDid, type LiveCall, type ActiveCall, type CallHistoryItem, type CallJourney, type CallContactsMap } from "@/lib/pbx/client";
+import { MarkLeadFromCall } from "@/components/calls/MarkLeadFromCall";
 import { buildResolver, parseQueueTo, type ContactResolver, type ResolvedContact } from "@/lib/calls/contactResolver";
 import {
   AudioPlayerButton,
@@ -77,6 +78,12 @@ function formatDuration(secs: number) {
 
 export default function CallsPage() {
   const { orgId } = useParams<{ orgId: string }>();
+  // The route orgId alone does not say whose data a request returns: the
+  // layout may still be swapping in this organization's token (e.g. admin
+  // impersonation). Directory and history load only once the session token
+  // was issued for this organization, and reload when that changes.
+  const tokenOrgId = useSyncExternalStore(subscribeOrgToken, getOrgTokenOrgId, () => null);
+  const orgReady = tokenOrgId === orgId;
 
   // Live calls state
   const [liveCalls, setLiveCalls] = useState<Record<string, unknown>[]>([]);
@@ -86,20 +93,30 @@ export default function CallsPage() {
 
   // Call history state
   const [logs, setLogs] = useState<CallHistoryItem[]>([]);
+  const [historyOrgId, setHistoryOrgId] = useState<string | null>(null);
+  const historyRequest = useRef(0);
   const [hasMore, setHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [expandedCall, setExpandedCall] = useState<string | null>(null);
   const [journey, setJourney] = useState<CallJourney | null>(null);
   const [journeyLoading, setJourneyLoading] = useState(false);
   // Phone-book-style resolver: maps raw extensions/numbers/queue
-  // numbers to friendly names. Loaded once on mount; rebuilt only
+  // numbers to friendly names. Loaded once per organization; rebuilt only
   // when the contacts map itself changes. useMemo guarantees the
   // resolver is stable across re-renders so child rows don't churn.
-  const [contactsMap, setContactsMap] = useState<CallContactsMap | null>(null);
+  const [directory, setDirectory] = useState<{ orgId: string; map: CallContactsMap } | null>(null);
+  const contactsMap = orgReady && directory?.orgId === orgId ? directory.map : null;
   const resolver: ContactResolver = useMemo(() => buildResolver(contactsMap), [contactsMap]);
   useEffect(() => {
-    pbxCalls.contactsMap().then(setContactsMap).catch(() => setContactsMap(null));
-  }, []);
+    if (!orgReady) return;
+    let active = true;
+    pbxCalls.contactsMap().then((map) => {
+      if (active) setDirectory({ orgId, map });
+    }).catch(() => {
+      if (active) setDirectory(null);
+    });
+    return () => { active = false; };
+  }, [orgId, orgReady]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [directionFilter, setDirectionFilter] = useState<string>("");
@@ -189,6 +206,8 @@ export default function CallsPage() {
 
   // Load call history from PBX API (SQL-backed /api/v1/calls — NOT Firebase)
   const loadHistory = useCallback(async (p = 1) => {
+    if (!orgReady) return;
+    const request = ++historyRequest.current;
     setHistoryLoading(true);
     try {
       const result = await pbxCalls.history({
@@ -200,35 +219,56 @@ export default function CallsPage() {
         date_to: dateTo || undefined,
         search: searchQuery.trim() || undefined,
       });
+      if (request !== historyRequest.current) return;
       setLogs(result.items);
+      setHistoryOrgId(orgId);
       setHasMore(result.hasMore);
       setTotalPages(result.pages);
       setPage(result.page);
     } catch (e) {
       console.error("Failed to load call logs:", e);
     } finally {
-      setHistoryLoading(false);
+      if (request === historyRequest.current) setHistoryLoading(false);
     }
-  }, [orgId, directionFilter, statusFilter, dateFrom, dateTo, searchQuery, pageSize]);
+  }, [orgId, orgReady, directionFilter, statusFilter, dateFrom, dateTo, searchQuery, pageSize]);
 
   useEffect(() => {
-    loadHistory(1);
-  }, [orgId, directionFilter, statusFilter, dateFrom, dateTo, pageSize]);
+    if (orgReady) {
+      loadHistory(1);
+      return;
+    }
+    // Drop any in-flight response and rows loaded under another identity.
+    historyRequest.current++;
+    setLogs([]);
+    setHistoryOrgId(null);
+    setTotalPages(0);
+    setHistoryLoading(false);
+  }, [orgId, orgReady, directionFilter, statusFilter, dateFrom, dateTo, pageSize]);
+  const historyIsCurrent = orgReady && historyOrgId === orgId;
 
   // Load users + queues + DIDs for transfer/initiate
   const [queueList, setQueueList] = useState<PbxQueue[]>([]);
   const [didList, setDidList] = useState<PbxDid[]>([]);
   useEffect(() => {
-    pbxUsers.list().then(setUserList).catch(() => {});
-    pbxQueues.list().then(setQueueList).catch(() => {});
+    // Drop lists loaded under another identity and wait for the session
+    // token to match this org before loading users, queues and DIDs.
+    setUserList([]);
+    setQueueList([]);
+    setDidList([]);
+    if (!orgReady) return;
+    let active = true;
+    pbxUsers.list().then((v) => { if (active) setUserList(v); }).catch(() => {});
+    pbxQueues.list().then((v) => { if (active) setQueueList(v); }).catch(() => {});
     pbxDids.list().then((dids) => {
+      if (!active) return;
       setDidList(dids.filter((d) => d.status === "active"));
       // Set default caller ID to first active DID
       if (dids.length > 0) {
         setCallForm((f) => ({ ...f, caller_id: dids[0].number }));
       }
     }).catch(() => {});
-  }, []);
+    return () => { active = false; };
+  }, [orgId, orgReady]);
 
   // Hard gate for the "AI Handled" badge: only emit it if the org
   // actually has an AI agent configured somewhere — either a user
@@ -723,7 +763,7 @@ export default function CallsPage() {
                 <SelectItem value="100">100</SelectItem>
               </SelectContent>
             </Select>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs ml-auto" onClick={() => loadHistory(page)} disabled={historyLoading}>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs ml-auto" onClick={() => orgReady ? loadHistory(page) : window.location.reload()} disabled={orgReady && historyLoading}>
               <RefreshCw className={`h-3.5 w-3.5 ${historyLoading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
@@ -745,7 +785,11 @@ export default function CallsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody className="overflow-auto">
-                {historyLoading ? (
+                {!orgReady ? (
+                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    <span role="alert">Call history needs a session for this organization. Refresh or sign in again.</span>
+                  </TableCell></TableRow>
+                ) : historyLoading ? (
                   <TableSkeleton cols={8} />
                 ) : logs.length === 0 ? (
                   <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No call records</TableCell></TableRow>
@@ -969,6 +1013,8 @@ export default function CallsPage() {
                               );
                             })()}
                           </div>
+
+                          {contactsMap && historyIsCurrent && <MarkLeadFromCall orgId={orgId} log={log} resolver={resolver} />}
 
                           {journeyLoading ? (
                             <p className="text-sm text-muted-foreground">Loading call journey…</p>

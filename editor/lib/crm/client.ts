@@ -1,4 +1,5 @@
-import { handleUnauthorized } from "@/lib/auth/authStore";
+import { getOrgToken } from "@/lib/pbx/client";
+import { getJwtOrgId, handleUnauthorized } from "@/lib/auth/authStore";
 
 const BASE = "/api/pbx/crm";
 
@@ -7,17 +8,22 @@ function getToken(): string {
   return localStorage.getItem("pbx_org_token") || "";
 }
 
-function headers(): HeadersInit {
+function headers(expectedOrgId?: string): HeadersInit {
   const h: HeadersInit = { "Content-Type": "application/json" };
-  const t = getToken();
+  // Call History uses the tab's PBX session. Another tab may have replaced
+  // the shared CRM token since the caller was displayed.
+  const t = expectedOrgId === undefined ? getToken() : getOrgToken();
+  if (expectedOrgId !== undefined && getJwtOrgId(t) !== expectedOrgId) {
+    throw new Error("Your organization session changed. Reload Call History before saving.");
+  }
   if (t) h["Authorization"] = `Bearer ${t}`;
   const key = typeof window !== "undefined" ? localStorage.getItem("pbx_api_key") || "" : "";
   if (!t && key) h["X-API-Key"] = key;
   return h;
 }
 
-async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { ...opts, headers: headers() });
+async function req<T>(path: string, opts: RequestInit = {}, expectedOrgId?: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { ...opts, headers: headers(expectedOrgId) });
   if (res.status === 401) { handleUnauthorized("crm 401"); throw new Error("Session expired"); }
   if (!res.ok) { const b = await res.text(); throw new Error(`${res.status}: ${b}`); }
   if (res.status === 204) return undefined as unknown as T;
@@ -151,7 +157,8 @@ export const contacts = {
   list: (params: { page?: number; limit?: number; search?: string; lead_status?: string; company_id?: string; assigned_to?: string } = {}) =>
     req<Paginated<Contact>>(`/contacts${qs(params)}`),
   get: (id: string) => req<Contact>(`/contacts/${id}`),
-  create: (data: Partial<Contact>) => req<Contact>("/contacts", { method: "POST", body: JSON.stringify(data) }),
+  create: (data: Partial<Contact>, expectedOrgId?: string) =>
+    req<Contact>("/contacts", { method: "POST", body: JSON.stringify(data) }, expectedOrgId),
   update: (id: string, data: Partial<Contact>) => req<Contact>(`/contacts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   updateStatus: (id: string, lead_status: string) => req<Contact>(`/contacts/${id}/status`, { method: "PUT", body: JSON.stringify({ lead_status }) }),
   assign: (id: string, assigned_to: string | null) => req<Contact>(`/contacts/${id}/assign`, { method: "PUT", body: JSON.stringify({ assigned_to }) }),

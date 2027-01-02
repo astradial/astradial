@@ -54,13 +54,8 @@ export function getAdminSessionExpiryMs(): number | null {
   return start + ADMIN_SESSION_DURATION_MS;
 }
 
-/**
- * Decode the `exp` claim (epoch seconds) from a JWT without verifying the
- * signature — we only care about when it expires, not whether it's valid.
- * Returns the expiry as epoch milliseconds, or null if the token is
- * malformed.
- */
-export function getJwtExpiryMs(token: string | null | undefined): number | null {
+/** Decode a JWT payload without verifying the signature, or null if malformed. */
+function decodeJwtPayload(token: string | null | undefined): Record<string, unknown> | null {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -68,13 +63,32 @@ export function getJwtExpiryMs(token: string | null | undefined): number | null 
     // base64url → base64 → JSON
     const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
-    const json = atob(b64 + pad);
-    const payload = JSON.parse(json) as { exp?: number };
-    if (typeof payload.exp !== "number") return null;
-    return payload.exp * 1000;
+    const payload: unknown = JSON.parse(atob(b64 + pad));
+    return payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Decode the `exp` claim (epoch seconds) from a JWT without verifying the
+ * signature — we only care about when it expires, not whether it's valid.
+ * Returns the expiry as epoch milliseconds, or null if the token is
+ * malformed.
+ */
+export function getJwtExpiryMs(token: string | null | undefined): number | null {
+  const exp = decodeJwtPayload(token)?.exp;
+  return typeof exp === "number" ? exp * 1000 : null;
+}
+
+/**
+ * The organization an org-scoped JWT was issued for (its `orgId` claim), or
+ * null. Unverified: the server still authorizes every request; this only
+ * tells the UI which organization the current session's data belongs to.
+ */
+export function getJwtOrgId(token: string | null | undefined): string | null {
+  const orgId = decodeJwtPayload(token)?.orgId;
+  return typeof orgId === "string" && orgId ? orgId : null;
 }
 
 /**

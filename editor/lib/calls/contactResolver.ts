@@ -128,7 +128,7 @@ export function buildResolver(map: CallContactsMap | null | undefined): ContactR
       }
     }
 
-    // 3. user.phone_number (the user's personal mobile).
+    // 3. user.phone_number (the user's personal mobile). Ten digits only.
     const pk = phoneKey(s);
     if (pk.length === 10) {
       const u = byPhone.get(pk);
@@ -141,7 +141,12 @@ export function buildResolver(map: CallContactsMap | null | undefined): ContactR
           user: u,
         };
       }
-      // 4. DID number — incoming "to" number that's one of our registered DIDs.
+    }
+
+    // 4. Registered DID, including short DIDs. Outside the ten-digit
+    //    personal-mobile check, on the same normalised nonempty key.
+    //    Queue, extension, and user matches above keep priority.
+    if (pk.length > 0) {
       const d = didByNum.get(pk);
       if (d) {
         const desc = (d.description || "").trim();
