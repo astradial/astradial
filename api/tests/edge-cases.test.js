@@ -97,11 +97,11 @@ test('E6: queue ext with timeout dest type=phone normalises 12-digit input to 10
 
 test('E7: queue ext with timeout dest type=phone strips formatting', () => {
   const block = gen.generateQueueExtension(makeQueue({
-    timeout_destination: '+91 (994) 442-1125',
+    timeout_destination: '+91 (900) 001-2345',
     timeout_destination_type: 'phone',
     members: [makeQueueMember(makeSoftphoneUser())],
   }), org);
-  assert.match(block, /Dial\(PJSIP\/9876543210@org_test_trunk,/);
+  assert.match(block, /Dial\(PJSIP\/9000012345@org_test_trunk,/);
 });
 
 test('E8: queue ext greeting_id wires Playback BEFORE Queue', () => {
@@ -205,11 +205,11 @@ test('E18: qm helper context never emits GotoIf without $[...]', () => {
 
 test('E19: queue timeout dest "phone" handles 13-digit (with country code dropped)', () => {
   const block = gen.generateQueueExtension(makeQueue({
-    timeout_destination: '0091 9994421125',
+    timeout_destination: '0091 9000012345',
     timeout_destination_type: 'phone',
     members: [makeQueueMember(makeSoftphoneUser())],
   }), org);
-  assert.match(block, /Dial\(PJSIP\/9994421125@org_test_trunk/);
+  assert.match(block, /Dial\(PJSIP\/9000012345@org_test_trunk/);
 });
 
 // ─── Member name sanitisation ──────────────────────────────────────────

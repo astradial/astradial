@@ -269,7 +269,7 @@ export function Sidebar({ orgId, orgName }: SidebarProps) {
           <Lightbulb className="h-4 w-4 shrink-0" />
           <span>Request Feature</span>
         </a>
-        <button onClick={() => { if (typeof window !== "undefined") window.alert("For urgent issues, call: +91 99444 21125"); }} className="flex items-center gap-2.5 px-2 py-1.5 rounded-md text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors w-full text-left">
+        <button onClick={() => { if (typeof window !== "undefined") window.alert("For urgent issues, email cats@astradial.com"); }} className="flex items-center gap-2.5 px-2 py-1.5 rounded-md text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors w-full text-left">
           <CircleAlert className="h-4 w-4 shrink-0" />
           <span>Raise Issue</span>
         </button>
